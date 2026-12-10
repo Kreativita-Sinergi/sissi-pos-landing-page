@@ -1,5 +1,5 @@
 // Logika murni halaman absen karyawan: jam server, tanggal, bulan, tombol berikutnya. Tanpa impor runtime (dites unit).
-import type { StaffAttendance, StaffToday } from "./types";
+import type { AttendanceMode, StaffAttendance, StaffToday } from "./types";
 
 /**
  * Selisih jam server − jam browser (ms). `t0`/`t1` = Date.now() sebelum & sesudah permintaan; titik tengah dipakai
@@ -118,13 +118,15 @@ const CLOSED = new Set(["permit", "sick", "leave", "absent"]);
 
 /**
  * Tombol berikutnya dari data hari ini. Baris kemarin yang masih terbuka (server mengembalikannya bila belum pulang)
- * → `out` dengan `carried: true`.
+ * → `out` dengan `carried: true`. `attendance_mode: "in_only"` (absen masuk saja): setelah masuk → `done`; baris
+ * hari sebelumnya → `in` (tidak pernah `out`).
  */
-export function nextStep(today: Pick<StaffToday, "date" | "attendance">): NextStep {
+export function nextStep(today: Pick<StaffToday, "date" | "attendance" | "attendance_mode">): NextStep {
   const a: StaffAttendance | null = today.attendance;
   if (!a) return { kind: "in" };
   if (CLOSED.has(a.status) && !a.clock_in_at) return { kind: "closed", status: a.status };
   if (!a.clock_in_at) return { kind: "in" };
+  if (today.attendance_mode === "in_only") return a.date < today.date ? { kind: "in" } : { kind: "done" };
   if (!a.clock_out_at) return { kind: "out", carried: a.date < today.date };
   // Baris kemarin sudah lengkap → hari ini belum absen.
   if (a.date < today.date) return { kind: "in" };
@@ -136,10 +138,15 @@ export type ClockState = "working" | "due" | "missed" | "done";
 /**
  * Keadaan absen pulang baris (api.md "Absen pulang terlupa"): Selesai / Tidak absen pulang (`missed_clock_out`) /
  * Belum absen pulang (lewat `due_out_at`) / Bekerja. `null` = belum ada jam masuk. Field lama tidak ada → false/null.
+ * `mode: "in_only"` (absen masuk saja): sudah masuk = `done` (tidak ada Belum/Tidak absen pulang).
  */
-export function clockState(a: Pick<StaffAttendance, "clock_in_at" | "clock_out_at" | "due_out_at" | "missed_clock_out"> | null, now: number): ClockState | null {
+export function clockState(
+  a: Pick<StaffAttendance, "clock_in_at" | "clock_out_at" | "due_out_at" | "missed_clock_out"> | null,
+  now: number,
+  mode?: AttendanceMode
+): ClockState | null {
   if (!a || !a.clock_in_at) return null;
-  if (a.clock_out_at) return "done";
+  if (a.clock_out_at || mode === "in_only") return "done";
   if (a.missed_clock_out) return "missed";
   const due = a.due_out_at ? Date.parse(a.due_out_at) : NaN;
   if (Number.isFinite(due) && now >= due) return "due";

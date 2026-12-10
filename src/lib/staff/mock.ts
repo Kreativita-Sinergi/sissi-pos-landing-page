@@ -15,6 +15,7 @@
 //   libur     hari ini libur yang ditetapkan pemilik → OFF_DAY_CONFIRM, lalu tercatat "di luar jadwal"
 //   shift     shift "Pagi" mulai 25 menit lalu (toleransi 10) → LATE_CONFIRM + alasan opsional
 //             (gabung "luarjadwal"/"shift" dengan jarak jauh di DevTools untuk uji berantai OUTSIDE_AREA_CONFIRM → jadwal)
+//   masuksaja absen masuk saja (`attendance_mode: "in_only"`): tanpa absen pulang, absen lama yang terbuka tidak ditawarkan
 //   pemilik   → STAFF_ONLY · nonaktif → EMPLOYEE_LOGIN_DISABLED · batas → RATE_LIMITED
 // Kata sandi "salah" → INVALID_CREDENTIALS. Undangan: kode berawalan 0000 → INVITE_INVALID.
 import { waiterMockApi } from "./waiterMock";
@@ -166,6 +167,7 @@ function session(s: MockState): StaffSession {
       role: s.scenario.includes("pelayan") ? "waiter" : s.scenario.includes("dapur") ? "kitchen" : "cashier",
       job_title: s.scenario.includes("dapur") ? "Barista" : null,
       personal_access: s.scenario.includes("absensaja") ? "staff_space" : "full",
+      attendance_mode: inOnly(s) ? "in_only" : "in_out",
     },
     business: { id: "b-1", name: "Kopi Senja", timezone: TZ },
     outlets: s.outlets.map(({ id, name }) => ({ id, name })),
@@ -180,7 +182,7 @@ function session(s: MockState): StaffSession {
  */
 function current(s: MockState, today: string): StaffAttendance | null {
   const t = s.rows.find((r) => r.date === today);
-  if (t?.clock_in_at) return t;
+  if (t?.clock_in_at || inOnly(s)) return t ?? null; // absen masuk saja: hanya absen hari ini
   const last = s.rows
     .filter((r) => r.date < today && r.date >= addDays(today, -31) && r.clock_in_at)
     .sort((a, b) => (a.date < b.date ? 1 : -1))[0];
@@ -188,8 +190,16 @@ function current(s: MockState, today: string): StaffAttendance | null {
   return t ?? null;
 }
 
-/** Tandai Tidak absen pulang: baris terbuka yang punya absen masuk sesudahnya. */
+function inOnly(s: MockState): boolean {
+  return s.scenario.includes("masuksaja");
+}
+
+/** Tandai Tidak absen pulang: baris terbuka yang punya absen masuk sesudahnya (absen masuk saja: tidak pernah). */
 function annotate(s: MockState) {
+  if (inOnly(s)) {
+    s.rows = s.rows.map((r) => ({ ...r, missed_clock_out: false }));
+    return;
+  }
   const latest = s.rows.reduce<string | null>((a, r) => (r.clock_in_at && (a === null || r.date > a) ? r.date : a), null);
   s.rows = s.rows.map((r) => ({ ...r, missed_clock_out: !!r.clock_in_at && !r.clock_out_at && latest !== null && latest > r.date }));
 }
@@ -271,6 +281,7 @@ export function createStaffMockApi(onUnauthorized: () => void): StaffApi {
             },
         geo: { enabled: o.enabled, radius_m: 100, outside: o.outside, has_location: true },
         attendance: a,
+        attendance_mode: inOnly(s) ? "in_only" : "in_out",
         can_clock_in: !s.rows.some((r) => r.date === date && (r.clock_in_at || ["permit", "sick", "leave", "absent"].includes(r.status))),
         locked: s.scenario.includes("gratis"),
       };
@@ -402,7 +413,7 @@ export function createStaffMockApi(onUnauthorized: () => void): StaffApi {
           row({
             ...base,
             clock_in_at: inAt,
-            clock_out_at: outAt,
+            clock_out_at: inOnly(s) ? null : outAt,
             status: late ? "late" : "ontime",
             late_minutes: late ? 10 + late : 0,
             // 0: PIN (pulang kadang lewat website) · 1: website/aplikasi · 2: aplikasi · 3: koreksi pemilik / baris lama.

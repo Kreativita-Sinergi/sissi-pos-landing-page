@@ -49,6 +49,9 @@ export const PERSONAL_ACCESS: PersonalAccess[] = ["none", "staff_space", "full"]
 /** Pilihan akses per peran: `staff` tidak boleh `full` (server menolak). */
 export const accessOptionsFor = (role: Role): PersonalAccess[] => (role === "staff" ? ["none", "staff_space"] : PERSONAL_ACCESS);
 
+/** Cara absen (api.md "Absen masuk saja", 2026-12-10): `in_out` = masuk & pulang (bawaan); `in_only` = masuk saja. */
+export type AttendanceMode = "in_out" | "in_only";
+
 /** Karyawan tanpa `pin_hash` (diganti `has_pin`). */
 export type Employee = {
   id: string;
@@ -66,6 +69,8 @@ export type Employee = {
   personal_access: PersonalAccess;
   /** `null` = semua outlet. */
   outlet_ids: string[] | null;
+  /** Cara absen; tidak ada di record (server lama) = `in_out`. */
+  attendance_mode: AttendanceMode;
   /** Hanya baca (server). */
   has_password: boolean;
   invite_expires_at: string | null;
@@ -228,6 +233,7 @@ export function toEmployee(r: SyncRecord): Employee {
     // Baris lama (sebelum migrasi server) = Ruang Karyawan, semua outlet.
     personal_access: role === "owner" ? "full" : role === "staff" && access === "full" ? "staff_space" : access,
     outlet_ids: Array.isArray(r.outlet_ids) ? r.outlet_ids.filter((x): x is string => typeof x === "string") : null,
+    attendance_mode: r.attendance_mode === "in_only" ? "in_only" : "in_out",
     has_password: r.has_password === true,
     invite_expires_at: typeof r.invite_expires_at === "string" ? r.invite_expires_at : null,
     bound_device_id: typeof r.bound_device_id === "string" ? r.bound_device_id : null,
@@ -596,16 +602,18 @@ export function latestClockInDate(rows: Attendance[], employeeId: string): strin
 /**
  * Keadaan absen pulang (api.md "Absen pulang terlupa"): Selesai = sudah pulang; Tidak absen pulang = belum pulang dan
  * ada absen masuk di tanggal sesudahnya; Belum absen pulang = belum pulang dan lewat jam selesai; selainnya Bekerja.
- * `null` = tanpa jam masuk atau izin/sakit/cuti/alpa.
+ * `null` = tanpa jam masuk atau izin/sakit/cuti/alpa. `mode: "in_only"` (absen masuk saja): sudah masuk = Selesai
+ * (tidak pernah Belum/Tidak absen pulang).
  */
 export function clockOutState(
   row: Pick<Attendance, "date" | "status" | "clock_in_at" | "clock_out_at">,
   due: number | null,
   latestIn: string | null,
-  now = Date.now()
+  now = Date.now(),
+  mode: AttendanceMode = "in_out"
 ): ClockOutState | null {
   if (!row.clock_in_at || EXCUSED.has(row.status)) return null;
-  if (row.clock_out_at) return "done";
+  if (row.clock_out_at || mode === "in_only") return "done";
   if (latestIn !== null && latestIn > row.date) return "missed";
   if (due !== null && now >= due) return "due";
   return "working";
@@ -613,9 +621,10 @@ export function clockOutState(
 
 /**
  * Absen terbuka sebelum `today` yang belum ditutup dan belum ada absen masuk sesudahnya (≤ 31 hari) — cermin
- * `current` service. Untuk papan hari ini: "Belum absen pulang (kemarin)".
+ * `current` service. Untuk papan hari ini: "Belum absen pulang (kemarin)". Absen masuk saja → selalu `null`.
  */
-export function openPreviousAttendance(rows: Attendance[], employeeId: string, today: string): Attendance | null {
+export function openPreviousAttendance(rows: Attendance[], employeeId: string, today: string, mode: AttendanceMode = "in_out"): Attendance | null {
+  if (mode === "in_only") return null;
   const min = shiftDayBack(today, 31);
   let last: Attendance | null = null;
   for (const r of rows) {
@@ -640,6 +649,8 @@ export const recapPresent = (r: Recap) => recapCount(r, "ontime") + recapCount(r
  * setelah hari ini / sebelum karyawan ada (`since`), hari ini belum berakhir = belum tiba, selain itu alpa. Hari libur
  * yang tetap masuk dihitung hadir. Hari di luar jadwal (`unscheduledOf`, lihat `isUnscheduled`) tanpa catatan = libur,
  * bukan alpa (keputusan pemilik 2026-11-11; juga tidak dipotong "alpa × hari"). Cermin `AttendanceRecap.compute`.
+ * `attendanceMode: "in_only"` (absen masuk saja): baris tanpa pulang tidak pernah Tidak absen pulang dan dibayar
+ * masuk … jam selesai setelah jam itu lewat (tanpa jam selesai = 0).
  */
 export function computeRecap(
   days: string[],
@@ -649,11 +660,13 @@ export function computeRecap(
   since: string | null,
   planOf: (day: string) => DayPlan = (day) => dayPlan(rules, day),
   unscheduledOf: (day: string) => boolean = () => false,
-  opts: { now?: number; latestClockIn?: string | null; overtimeByDay?: Map<string, number> } = {}
+  opts: { now?: number; latestClockIn?: string | null; overtimeByDay?: Map<string, number>; attendanceMode?: AttendanceMode } = {}
 ): Recap {
   const byDate = new Map(rows.map((r) => [r.date, r]));
   const now = opts.now ?? Date.now();
-  const latestIn = opts.latestClockIn !== undefined ? opts.latestClockIn : rows.reduce<string | null>((a, r) => (r.clock_in_at && (a === null || r.date > a) ? r.date : a), null);
+  const inOnly = opts.attendanceMode === "in_only";
+  // Absen masuk saja: absen masuk sesudahnya tidak membuat baris terbuka jadi Tidak absen pulang.
+  const latestIn = inOnly ? null : opts.latestClockIn !== undefined ? opts.latestClockIn : rows.reduce<string | null>((a, r) => (r.clock_in_at && (a === null || r.date > a) ? r.date : a), null);
   const out: Recap = { days: [], late_minutes: 0, worked_minutes: 0, regular_minutes: 0, overtime_minutes: 0, missed_clock_out: 0 };
   // Jam kerja belum pernah disimpan: hari ikut Jam kerja global tidak dihitung alpa & lembur (api.md "Jam kerja belum
   // pernah disimpan"); hari ber-shift tetap seperti biasa.
@@ -682,7 +695,8 @@ export function computeRecap(
     if (state === "missed") out.missed_clock_out++;
     if (Number.isNaN(inAt)) continue;
     if (Number.isNaN(outAt)) {
-      // Tidak/Belum absen pulang: dibayar sampai jam selesai bila ada; tanpa jam selesai = 0; tanpa lembur.
+      // Tidak/Belum absen pulang (absen masuk saja: lewat jam selesai = "due"): dibayar sampai jam selesai bila ada;
+      // tanpa jam selesai = 0; tanpa lembur.
       if ((state === "missed" || state === "due") && due !== null && due > inAt) out.regular_minutes += Math.floor((due - inAt) / 60_000);
       continue;
     }
@@ -1006,6 +1020,8 @@ export type EmployeeDraft = {
   /** Hanya dikirim bila diisi (berubah dari data tersimpan). */
   personal_access?: PersonalAccess;
   outlet_ids?: string[] | null;
+  /** Hanya dikirim bila diisi (berubah dari data tersimpan). */
+  attendance_mode?: AttendanceMode;
 };
 
 /**
@@ -1017,6 +1033,7 @@ export function saveEmployee(id: string, d: EmployeeDraft, base: Employee | null
   if (d.job_title !== undefined) data.job_title = d.job_title;
   if (d.personal_access !== undefined) data.personal_access = d.personal_access;
   if (d.outlet_ids !== undefined) data.outlet_ids = d.outlet_ids;
+  if (d.attendance_mode !== undefined) data.attendance_mode = d.attendance_mode;
   if (!base && pin) data.pin = pin;
   return pushOne("employees", id, data, base?.updated_at);
 }
@@ -1164,7 +1181,11 @@ export function recapFor(
     zonedDay(e.created_at) || null,
     (day) => dayPlan(data.rules, day, data.shifts, e.id),
     (day) => isUnscheduled(day, data.shifts, e.id),
-    { latestClockIn: latestClockInDate(data.attendances, e.id), overtimeByDay: approvedOvertimeByDay(data.overtime ?? [], e.id) }
+    {
+      latestClockIn: latestClockInDate(data.attendances, e.id),
+      overtimeByDay: approvedOvertimeByDay(data.overtime ?? [], e.id),
+      attendanceMode: e.attendance_mode,
+    }
   );
 }
 

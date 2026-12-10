@@ -30,6 +30,8 @@ export function HistoryView() {
   const { session } = useStaff();
   const tz = session.business.timezone;
   const multi = session.outlets.length > 1;
+  // Absen masuk saja: baris tanpa jam pulang = hadir (server juga mengirim `missed_clock_out: false`).
+  const inOnly = session.user.attendance_mode === "in_only";
   // `null` = bulan ini menurut server (respons pertama menetapkan bulan acuan pilihan).
   const [month, setMonth] = useState<string | null>(null);
   const [current, setCurrent] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export function HistoryView() {
           ) : (
             <ul className="flex flex-col gap-2" aria-label={`Catatan kehadiran ${monthLabel(data.month)}`}>
               {data.items.map((r) => (
-                <HistoryRow key={r.id} row={r} tz={tz} showOutlet={multi} />
+                <HistoryRow key={r.id} row={r} tz={tz} showOutlet={multi} inOnly={inOnly} />
               ))}
             </ul>
           )}
@@ -151,7 +153,7 @@ function Summary({ data }: { data: StaffHistory }) {
   );
 }
 
-function HistoryRow({ row, tz, showOutlet }: { row: StaffAttendance; tz: string; showOutlet: boolean }) {
+function HistoryRow({ row, tz, showOutlet, inOnly }: { row: StaffAttendance; tz: string; showOutlet: boolean; inOnly: boolean }) {
   const d = dateParts(row.date);
   const via = viaSummary(row);
   const worked = !!row.clock_in_at;
@@ -170,10 +172,18 @@ function HistoryRow({ row, tz, showOutlet }: { row: StaffAttendance; tz: string;
           <Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{STATUS_LABEL[row.status] ?? row.status}</Badge>
           {row.status === "late" && row.late_minutes > 0 && <span className="text-[12.5px] font-semibold text-warning">{durationLabel(row.late_minutes)}</span>}
           {row.unscheduled && <Badge tone="neutral">Di luar jadwal</Badge>}
-          {row.missed_clock_out && <Badge tone="danger">Tidak absen pulang</Badge>}
+          {row.missed_clock_out && !inOnly && <Badge tone="danger">Tidak absen pulang</Badge>}
           {worked && (
             <span className="text-[15px] font-semibold text-text-heading tabular-nums">
-              {formatTime(row.clock_in_at, tz)} – {row.clock_out_at ? formatTime(row.clock_out_at, tz) : <span className="text-[13px] font-normal text-text-muted">belum pulang</span>}
+              {row.clock_out_at ? (
+                `${formatTime(row.clock_in_at, tz)} – ${formatTime(row.clock_out_at, tz)}`
+              ) : inOnly ? (
+                formatTime(row.clock_in_at, tz)
+              ) : (
+                <>
+                  {formatTime(row.clock_in_at, tz)} – <span className="text-[13px] font-normal text-text-muted">belum pulang</span>
+                </>
+              )}
             </span>
           )}
         </div>

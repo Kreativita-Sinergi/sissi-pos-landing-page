@@ -10,7 +10,12 @@ export type StaffUser = {
   job_title: string | null;
   /** Sejak 2026-11-13 (server lama tidak mengirim). Pelayan butuh "full" untuk menu Meja. */
   personal_access?: "staff_space" | "full";
+  /** Cara absen (sejak 2026-12-10; server lama tidak mengirim → "in_out"). */
+  attendance_mode?: AttendanceMode;
 };
+
+/** "in_out" = absen masuk & pulang (bawaan); "in_only" = absen masuk saja (api.md "Absen masuk saja"). */
+export type AttendanceMode = "in_out" | "in_only";
 export type StaffBusiness = { id: string; name: string; timezone: string };
 export type StaffOutlet = { id: string; name: string };
 
@@ -85,6 +90,8 @@ export type StaffToday = {
   attendance: StaffAttendance | null;
   /** Absen masuk hari ini boleh (sejak 2026-11-11; server lama tidak mengirim → anggap true). */
   can_clock_in?: boolean;
+  /** Cara absen (sejak 2026-12-10; tidak dikirim → "in_out"). `in_only`: `attendance` = absen hari ini saja. */
+  attendance_mode?: AttendanceMode;
   locked: boolean;
 };
 

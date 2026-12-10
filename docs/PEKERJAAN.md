@@ -4,7 +4,7 @@
 > `docs/PEKERJAAN.md` di `sissi-pos-app` dan `sissi-pos-service`). Isinya: apa yang sedang dikerjakan, berikutnya,
 > backlog, keputusan terbuka, dan riwayat selesai. Hanya lokal di repo ini.
 
-Terakhir diperbarui: **2026-11-19** · oleh: Claude Opus 5.5 (rentang tanggal Performa admin; sebelumnya: rilis input tanggal iOS `dce88f9`; sebelumnya: rilis cherry-pick ke `main` `7e7f386`; sebelumnya: invoice pembayaran langganan)
+Terakhir diperbarui: **2026-12-10** · oleh: Claude Opus 5.5 (absen masuk saja; sebelumnya: rentang tanggal Performa admin; sebelumnya: rilis input tanggal iOS `dce88f9`; sebelumnya: rilis cherry-pick ke `main` `7e7f386`; sebelumnya: invoice pembayaran langganan)
 
 Repo ini berisi situs pemasaran **dan** web dasbor pemilik (`/dasbor`), web karyawan (`/karyawan`), admin (`/admin`),
 pesan mandiri. Kontrak API: `../sissi-pos-service/docs/api.md`. Cabang kerja: `development` (tanpa workflow CI di repo
@@ -209,6 +209,17 @@ _Cabang `agent/*` dari agent selain Claude yang menunggu diperiksa. Hapus entri 
 
 ## Selesai
 
+- **2026-12-10 · Absen masuk saja (`employees.attendance_mode`; `development`, belum rilis)** — kontrak
+  `../sissi-pos-service/docs/api.md` "Absen masuk saja". Web karyawan: `StaffToday`/`StaffUser.attendance_mode?`;
+  `nextStep` in_only → setelah masuk `done` (tidak pernah `out`/`carried`), `clockState(…, mode)` in_only = `done`;
+  ClockView menyembunyikan tombol Absen Pulang, baris Pulang & "Jadwal pulang", menampilkan "Cukup absen masuk — tidak
+  perlu absen pulang." dan lencana Hadir; Riwayat tanpa "belum pulang"/"Tidak absen pulang". Mock karyawan: skenario
+  `masuksaja`. Dasbor: `Employee.attendance_mode` (tidak ada → `in_out`), `saveEmployee` mengirimnya hanya bila berubah;
+  EmployeeSheet "Cara absen" (Masuk & pulang / Masuk saja, selain pemilik); `clockOutState(…, mode)` in_only = Selesai,
+  `openPreviousAttendance(…, mode)` in_only = null; `computeRecap` opsi `attendanceMode` (tanpa Tidak absen pulang,
+  baris terbuka dibayar masuk … jam selesai setelah lewat — cermin `AttendanceRecap.compute` app); papan hari ini &
+  tab Karyawan: in_only sudah masuk = "Hadir" (bukan "Bekerja"). Mock pemilik: Joko = masuk saja. Cek: `tsc`,
+  `eslint`, `npm test` (107 lulus). **Rilis setelah service dideploy** (field opsional; aman terhadap server lama).
 - **2026-11-18 · Input tanggal/jam meluber di Safari iOS (laporan pemilik; DIRILIS `main` `dce88f9` 2026-11-18, hanya `globals.css`; build lokal lulus, Vercel sukses)** —
   "Pilih tanggal…" (Dari/Sampai dua kolom) di iPhone berdempetan: `<input type="date">` bawaan iOS punya lebar
   minimum intrinsik dan mengabaikan `w-full`. Perbaikan global di `src/app/globals.css` (hanya iOS lewat

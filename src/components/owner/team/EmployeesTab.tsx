@@ -13,13 +13,13 @@ import { Avatar, type TeamCtx } from "./shared";
 
 const ROLE_ORDER: Record<string, number> = { owner: 0, cashier: 1, kitchen: 2, waiter: 3, staff: 4 };
 
-/** Keadaan hari ini (`todayStateOf`). */
-function todayState(row: Attendance | undefined): { label: string; tone: "neutral" | "success" | "brand" | "danger" | "warning" } {
+/** Keadaan hari ini (`todayStateOf`). Absen masuk saja: sudah masuk = Hadir (tidak menunggu absen pulang). */
+function todayState(row: Attendance | undefined, inOnly = false): { label: string; tone: "neutral" | "success" | "brand" | "danger" | "warning" } {
   if (!row) return { label: "Belum masuk", tone: "neutral" };
   if (row.status === "permit" || row.status === "sick" || row.status === "leave") return { label: "Izin/sakit/cuti", tone: "brand" };
   if (row.status === "absent") return { label: "Alpa", tone: "danger" };
   if (row.clock_out_at) return { label: "Selesai", tone: "neutral" };
-  if (row.clock_in_at) return { label: "Bekerja", tone: "success" };
+  if (row.clock_in_at) return { label: inOnly ? "Hadir" : "Bekerja", tone: "success" };
   return { label: "Belum masuk", tone: "neutral" };
 }
 
@@ -45,7 +45,7 @@ export function EmployeesTab({ ctx, selfId, onOpen }: { ctx: TeamCtx; selfId: st
   }, [ctx.data.employees, q]);
 
   const active = ctx.data.employees.filter((e) => e.is_active);
-  const working = active.filter((e) => todayState(todayRows.get(e.id)).label === "Bekerja").length;
+  const working = active.filter((e) => todayState(todayRows.get(e.id), e.attendance_mode === "in_only").label === "Bekerja").length;
   // PIN opsional untuk Karyawan (absen saja) — tidak dihitung.
   const noPin = active.filter((e) => !e.has_pin && e.role !== "staff").length;
 
@@ -142,7 +142,7 @@ function EmployeeTable({
         </thead>
         <tbody>
           {list.map((e) => {
-            const t = todayState(todayRows.get(e.id));
+            const t = todayState(todayRows.get(e.id), e.attendance_mode === "in_only");
             return (
               <tr key={e.id} className={`cursor-pointer hover:bg-bg-muted/60 ${e.is_active ? "" : "text-text-muted"}`} onClick={() => onOpen(e.id)}>
                 <td className={`${tdClass} border-b border-border-subtle`}>

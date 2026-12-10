@@ -176,8 +176,13 @@ function TodayBoard({ ctx, onManual }: { ctx: TeamCtx; onManual: (employeeId: st
                     <TodayBadge
                     row={r}
                     unscheduled={!r && isUnscheduled(today, ctx.data.shifts, e.id)}
-                    state={r ? clockOutState(r, dueOutAt(r, dayPlan(rules, r.date, ctx.data.shifts, e.id), rules), latestClockInDate(ctx.data.attendances, e.id)) : null}
-                    prevOpen={r ? null : openPreviousAttendance(ctx.data.attendances, e.id, today)}
+                    state={
+                      r
+                        ? clockOutState(r, dueOutAt(r, dayPlan(rules, r.date, ctx.data.shifts, e.id), rules), latestClockInDate(ctx.data.attendances, e.id), undefined, e.attendance_mode)
+                        : null
+                    }
+                    prevOpen={r ? null : openPreviousAttendance(ctx.data.attendances, e.id, today, e.attendance_mode)}
+                    inOnly={e.attendance_mode === "in_only"}
                     today={today}
                   />
                     {r?.status === "late" && r.late_minutes > 0 && <Badge tone="warning">Telat {durationLabel(r.late_minutes)}</Badge>}
@@ -207,12 +212,15 @@ function TodayBadge({
   state,
   prevOpen,
   today,
+  inOnly = false,
 }: {
   row: Attendance | undefined;
   unscheduled?: boolean;
   state: ClockOutState | null;
   prevOpen: Attendance | null;
   today: string;
+  /** Absen masuk saja: sudah masuk = Hadir (tidak menunggu absen pulang). */
+  inOnly?: boolean;
 }) {
   // Absen tanggal sebelumnya masih terbuka dan belum masuk hari ini (api.md "Absen pulang terlupa").
   if (prevOpen) {
@@ -225,7 +233,7 @@ function TodayBadge({
   if (row.status === "permit" || row.status === "sick" || row.status === "leave") return <Badge tone="brand">{STATUS_LABEL[row.status]}</Badge>;
   if (row.status === "absent") return <Badge tone="danger">Alpa</Badge>;
   if (row.clock_out_at) return <Badge>Selesai</Badge>;
-  if (row.clock_in_at) return <Badge tone="success">Bekerja</Badge>;
+  if (row.clock_in_at) return <Badge tone="success">{inOnly ? "Hadir" : "Bekerja"}</Badge>;
   return <Badge>Belum masuk</Badge>;
 }
 
@@ -425,7 +433,11 @@ function DayList({
                         <Badge tone="brand">Lembur {durationLabel(overtime)}</Badge>
                       </span>
                     )}
-                    {row && <ClockOutBadge state={clockOutState(row, dueOutAt(row, dayPlan(ctx.data.rules, row.date, ctx.data.shifts, e.id), ctx.data.rules), latest)} />}
+                    {row && (
+                      <ClockOutBadge
+                        state={clockOutState(row, dueOutAt(row, dayPlan(ctx.data.rules, row.date, ctx.data.shifts, e.id), ctx.data.rules), latest, undefined, e.attendance_mode)}
+                      />
+                    )}
                   </td>
                   <td className={`${tdClass} border-b border-border-subtle tabular-nums`}>
                     {row?.clock_in_at ? `${clockLabel(row.clock_in_at)} – ${clockLabel(row.clock_out_at)}` : "—"}
