@@ -209,7 +209,8 @@ _Cabang `agent/*` dari agent selain Claude yang menunggu diperiksa. Hapus entri 
 
 ## Selesai
 
-- **2026-12-10 · Absen masuk saja (`employees.attendance_mode`; `development`, belum rilis)** — kontrak
+- **2026-12-10 · Rilis absen masuk saja ke `main` `7fbd895` (Claude Opus 5.5, izin pemilik)** — cherry-pick `ad9a1bb` + `d97d73a` (konflik hanya `docs/PEKERJAAN.md`, pakai versi `main`); tanpa commit Duitku. tsc/lint bersih, 109/109 tes. Vercel menayangkan dari `main`; service `5f8191c` dideploy lebih dulu.
+- **2026-12-10 · Absen masuk saja (`employees.attendance_mode`; dirilis `7fbd895`)** — kontrak
   `../sissi-pos-service/docs/api.md` "Absen masuk saja". Web karyawan: `StaffToday`/`StaffUser.attendance_mode?`;
   `nextStep` in_only → setelah masuk `done` (tidak pernah `out`/`carried`), `clockState(…, mode)` in_only = `done`;
   ClockView menyembunyikan tombol Absen Pulang, baris Pulang & "Jadwal pulang", menampilkan "Cukup absen masuk — tidak
