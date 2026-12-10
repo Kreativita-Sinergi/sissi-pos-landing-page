@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { ChevronRight, IdCard, KeyRound, UserPlus } from "lucide-react";
 import { Badge, btn, EmptyState, focusRing, Section, StatCard, tdClass, thClass } from "@/components/admin/ui";
 import { SearchBox } from "@/components/admin/filters";
-import { isPaid, payrollSummary, ROLE_LABEL, roleLine, type Attendance, type Employee } from "@/lib/owner/team";
+import { effectiveAttendanceMode, isPaid, payrollSummary, ROLE_LABEL, roleLine, type Attendance, type AttendanceMode, type Employee } from "@/lib/owner/team";
 import { zonedToday } from "@/lib/owner/tz";
 import { AccountBadge } from "./AccountSection";
 import { Avatar, type TeamCtx } from "./shared";
@@ -45,7 +45,7 @@ export function EmployeesTab({ ctx, selfId, onOpen }: { ctx: TeamCtx; selfId: st
   }, [ctx.data.employees, q]);
 
   const active = ctx.data.employees.filter((e) => e.is_active);
-  const working = active.filter((e) => todayState(todayRows.get(e.id), e.attendance_mode === "in_only").label === "Bekerja").length;
+  const working = active.filter((e) => todayState(todayRows.get(e.id), effectiveAttendanceMode(e, ctx.data.attendanceMode) === "in_only").label === "Bekerja").length;
   // PIN opsional untuk Karyawan (absen saja) — tidak dihitung.
   const noPin = active.filter((e) => !e.has_pin && e.role !== "staff").length;
 
@@ -63,7 +63,7 @@ export function EmployeesTab({ ctx, selfId, onOpen }: { ctx: TeamCtx; selfId: st
               </button>
             </div>
           </EmptyState>
-          <EmployeeTable list={ctx.data.employees} selfId={selfId} todayRows={todayRows} staff={ctx.staff} onOpen={onOpen} />
+          <EmployeeTable list={ctx.data.employees} selfId={selfId} todayRows={todayRows} staff={ctx.staff} businessMode={ctx.data.attendanceMode} onOpen={onOpen} />
         </Section>
       </>
     );
@@ -81,7 +81,7 @@ export function EmployeesTab({ ctx, selfId, onOpen }: { ctx: TeamCtx; selfId: st
             Coba kata kunci lain.
           </EmptyState>
         ) : (
-          <EmployeeTable list={list} selfId={selfId} todayRows={todayRows} staff={ctx.staff} onOpen={onOpen} />
+          <EmployeeTable list={list} selfId={selfId} todayRows={todayRows} staff={ctx.staff} businessMode={ctx.data.attendanceMode} onOpen={onOpen} />
         )}
       </Section>
     </>
@@ -103,12 +103,15 @@ function EmployeeTable({
   selfId,
   todayRows,
   staff,
+  businessMode,
   onOpen,
 }: {
   list: Employee[];
   selfId: string;
   todayRows: Map<string, Attendance>;
   staff: boolean;
+  /** Cara absen usaha (karyawan tanpa cara absen khusus ikut ini). */
+  businessMode: AttendanceMode;
   onOpen: (id: string) => void;
 }) {
   return (
@@ -142,7 +145,7 @@ function EmployeeTable({
         </thead>
         <tbody>
           {list.map((e) => {
-            const t = todayState(todayRows.get(e.id), e.attendance_mode === "in_only");
+            const t = todayState(todayRows.get(e.id), effectiveAttendanceMode(e, businessMode) === "in_only");
             return (
               <tr key={e.id} className={`cursor-pointer hover:bg-bg-muted/60 ${e.is_active ? "" : "text-text-muted"}`} onClick={() => onOpen(e.id)}>
                 <td className={`${tdClass} border-b border-border-subtle`}>

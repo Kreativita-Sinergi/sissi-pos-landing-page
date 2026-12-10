@@ -37,9 +37,13 @@ import type { TeamCtx } from "./shared";
 
 const OTHER_JOB = "__other";
 type JobChoice = (typeof JOB_TITLE_PRESETS)[number] | typeof OTHER_JOB | null;
-const ATTENDANCE_MODES: { value: AttendanceMode; label: string }[] = [
-  { value: "in_out", label: "Masuk & pulang" },
-  { value: "in_only", label: "Masuk saja" },
+// Cara absen karyawan: "business" = ikut pengaturan usaha (`attendance_mode: null`).
+type ModeChoice = AttendanceMode | "business";
+const MODE_LABEL: Record<AttendanceMode, string> = { in_out: "Masuk & pulang", in_only: "Masuk saja" };
+const ATTENDANCE_MODES: { value: ModeChoice; label: string }[] = [
+  { value: "business", label: "Ikut usaha" },
+  { value: "in_out", label: MODE_LABEL.in_out },
+  { value: "in_only", label: MODE_LABEL.in_only },
 ];
 const isPreset = (v: string): v is (typeof JOB_TITLE_PRESETS)[number] => (JOB_TITLE_PRESETS as readonly string[]).includes(v);
 
@@ -161,7 +165,7 @@ function EmployeeForm({
     active: current?.is_active ?? true,
     access: (current?.personal_access ?? "staff_space") as PersonalAccess,
     outletIds: current?.outlet_ids ?? (null as string[] | null),
-    attendanceMode: (current?.attendance_mode ?? "in_out") as AttendanceMode,
+    attendanceMode: (current?.attendance_mode ?? "business") as ModeChoice,
     // Jabatan: pilihan umum, atau "Lainnya" + teks bebas.
     jobChoice: (current?.job_title ? (isPreset(current.job_title) ? current.job_title : OTHER_JOB) : null) as JobChoice,
     jobOther: current?.job_title && !isPreset(current.job_title) ? current.job_title : "",
@@ -243,7 +247,7 @@ function EmployeeForm({
           ...(f.role !== "owner" && f.access !== initial.access ? { personal_access: f.access } : {}),
           ...(f.role !== "owner" && JSON.stringify(f.outletIds) !== JSON.stringify(initial.outletIds) ? { outlet_ids: f.outletIds } : {}),
           // Cara absen hanya dikirim bila berubah (seperti jabatan).
-          ...(f.attendanceMode !== initial.attendanceMode ? { attendance_mode: f.attendanceMode } : {}),
+          ...(f.attendanceMode !== initial.attendanceMode ? { attendance_mode: f.attendanceMode === "business" ? null : f.attendanceMode } : {}),
         },
         current,
         pinToSend ?? undefined
@@ -429,7 +433,10 @@ function EmployeeForm({
             value={f.attendanceMode}
             onChange={(m) => update({ attendanceMode: m })}
           />
-          <p className="mt-1.5 text-[13px] text-text-muted">Masuk saja: karyawan tidak perlu absen pulang; tidak ada tanda &ldquo;Tidak absen pulang&rdquo;.</p>
+          <p className="mt-1.5 text-[13px] text-text-muted">
+            {f.attendanceMode === "business" ? `Ikut pengaturan usaha (saat ini: ${MODE_LABEL[ctx.data.attendanceMode]}). ` : ""}
+            Masuk saja: karyawan tidak perlu absen pulang; tidak ada tanda &ldquo;Tidak absen pulang&rdquo;.
+          </p>
           {errors.attendance_mode && <p className="mt-1 text-[13px] text-danger">{errors.attendance_mode}</p>}
         </div>
       )}

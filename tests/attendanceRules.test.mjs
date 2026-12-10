@@ -7,8 +7,8 @@ import "./support/tsResolve.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { hasTimezone, loyaltyReturnText, mergeAttendance, readAttendance, readShiftPatterns } = await import("../src/lib/owner/settings.ts");
-const { clockOutState, dueOutAt, latestClockInDate, openPreviousAttendance, computeRecap, computePayslip, dayPlan, evaluateClockIn, isOwnerOffDay, isUnscheduled, manualFlags, payItemLabel, planLabel, recapFor, shiftsUnassigned, toAssignments, toDefaultDays } = await import("../src/lib/owner/team.ts");
+const { hasTimezone, loyaltyReturnText, mergeAttendance, mergeAttendanceMode, readAttendance, readAttendanceMode, readShiftPatterns } = await import("../src/lib/owner/settings.ts");
+const { clockOutState, effectiveAttendanceMode, toEmployee, dueOutAt, latestClockInDate, openPreviousAttendance, computeRecap, computePayslip, dayPlan, evaluateClockIn, isOwnerOffDay, isUnscheduled, manualFlags, payItemLabel, planLabel, recapFor, shiftsUnassigned, toAssignments, toDefaultDays } = await import("../src/lib/owner/team.ts");
 const { planFor } = await import("../src/lib/owner/leavePlan.ts");
 
 const BASE = { work_start: "08:00", work_end: "17:00", late_tolerance_min: 10, off_days: [7] };
@@ -462,4 +462,37 @@ test("absen masuk saja: rekap tanpa Tidak absen pulang; per jam dibayar masuk â€
   const none = computeRecap([TUE, WED], [openRow(TUE, "08:00"), row(WED, "08:00", "17:00")], unset, "2026-11-30", null, undefined, undefined, opts);
   assert.equal(none.missed_clock_out, 0);
   assert.equal(none.regular_minutes, 540); // hanya Rabu
+});
+
+test("cara absen usaha: kunci tingkat atas attendance_mode; simpan tidak membuat `attendance`", () => {
+  assert.equal(readAttendanceMode({}), "in_out");
+  assert.equal(readAttendanceMode({ attendance_mode: "in_only" }), "in_only");
+  assert.equal(readAttendanceMode({ attendance_mode: "x" }), "in_out");
+  assert.equal(readAttendanceMode({ attendance: { attendance_mode: "in_only" } }), "in_out"); // bukan di dalam attendance
+  const saved = mergeAttendanceMode({ timezone: "Asia/Jakarta", late_counting: false }, "in_only");
+  assert.deepEqual(saved, { timezone: "Asia/Jakarta", late_counting: false, attendance_mode: "in_only" });
+  assert.equal(readAttendance(saved).has_work_hours, false); // Jam kerja tetap "belum disimpan"
+  // Menyimpan Jam kerja mempertahankan cara absen usaha.
+  assert.equal(mergeAttendance(saved, readAttendance({})).attendance_mode, "in_only");
+});
+
+test("cara absen efektif: karyawan > usaha > in_out; null karyawan = ikut usaha", () => {
+  const rec = (mode) => ({ id: "e1", updated_at: "2026-12-10T00:00:00Z", name: "A", role: "staff", ...(mode === undefined ? {} : { attendance_mode: mode }) });
+  assert.equal(toEmployee(rec(undefined)).attendance_mode, null);
+  assert.equal(toEmployee(rec(null)).attendance_mode, null);
+  assert.equal(toEmployee(rec("x")).attendance_mode, null);
+  assert.equal(toEmployee(rec("in_only")).attendance_mode, "in_only");
+  assert.equal(toEmployee(rec("in_out")).attendance_mode, "in_out");
+  assert.equal(effectiveAttendanceMode({ attendance_mode: null }, "in_only"), "in_only");
+  assert.equal(effectiveAttendanceMode({ attendance_mode: null }, undefined), "in_out");
+  assert.equal(effectiveAttendanceMode({ attendance_mode: "in_out" }, "in_only"), "in_out");
+  assert.equal(effectiveAttendanceMode({ attendance_mode: "in_only" }, "in_out"), "in_only");
+  // recapFor: karyawan tanpa cara absen khusus ikut usaha "masuk saja" â†’ tanpa Tidak absen pulang.
+  const set = readAttendance({ attendance: { work_start: "08:00", work_end: "17:00", off_days: [7] } });
+  const e = { id: "e1", created_at: "2026-10-01T00:00:00Z", attendance_mode: null };
+  const rows = [openRow(TUE, "08:00"), row(WED, "08:00", "17:00")].map((r) => ({ ...r, employee_id: "e1" }));
+  const data = (mode) => ({ attendances: rows, rules: set, shifts: { templates: [], patterns: {}, assignments: {} }, attendanceMode: mode });
+  assert.equal(recapFor(e, "2026-11", data("in_only"), "2026-11-30").missed_clock_out, 0);
+  assert.equal(recapFor(e, "2026-11", data("in_out"), "2026-11-30").missed_clock_out, 1);
+  assert.equal(recapFor({ ...e, attendance_mode: "in_out" }, "2026-11", data("in_only"), "2026-11-30").missed_clock_out, 1);
 });

@@ -32,7 +32,7 @@ export const SETTINGS_SECTIONS = [
   { id: "biaya", label: "Pajak & biaya", description: "Pajak, biaya layanan, dan pembulatan total" },
   { id: "transaksi", label: "Transaksi & bayar", description: "Jenis pesanan, aturan transaksi, dan metode pembayaran" },
   { id: "usaha", label: "Zona waktu & loyalti", description: "Berlaku untuk semua outlet" },
-  { id: "absensi", label: "Absensi", description: "Jam kerja, toleransi terlambat, dan hari libur karyawan. Berlaku untuk semua outlet" },
+  { id: "absensi", label: "Absensi", description: "Jam kerja, toleransi terlambat, hari libur, dan cara absen karyawan. Berlaku untuk semua outlet" },
 ] as const;
 
 export type SubSection = { readonly id: string; readonly label: string; readonly description: string };

@@ -1196,7 +1196,7 @@ export function createMockApi(onUnauthorized: () => void): OwnerApi {
               if (t.length > 40) return reject("job_title", "Jabatan maksimal 40 karakter");
               rec.job_title = t || null;
             }
-            if ("attendance_mode" in d && d.attendance_mode !== "in_out" && d.attendance_mode !== "in_only")
+            if ("attendance_mode" in d && d.attendance_mode !== null && d.attendance_mode !== "in_out" && d.attendance_mode !== "in_only")
               return reject("attendance_mode", "Cara absen tidak valid");
             if (rec.role === "staff") {
               if (d.personal_access === "full") return reject("personal_access", "Karyawan (absen saja) tidak bisa akses sesuai tugas");
