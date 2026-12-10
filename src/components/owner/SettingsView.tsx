@@ -27,11 +27,13 @@ import { useQueryState } from "@/components/admin/filters";
 import { newId, pullAll } from "@/lib/owner/api";
 import { hasFeature, saveRecord } from "@/lib/owner/records";
 import {
+  type AttendanceMode,
   type AttendanceRules,
   isHHMM,
   type Loyalty,
   mergeReceipt,
   mergeAttendance,
+  mergeAttendanceMode,
   mergeSection,
   paperLabel,
   mergeTaxes,
@@ -42,6 +44,7 @@ import {
   ORDER_TYPE_VALUES,
   type OrderType,
   readAttendance,
+  readAttendanceMode,
   readLoyalty,
   readReceipt,
   LOGO_STYLES,
@@ -178,7 +181,10 @@ export function SettingsView() {
             </div>
             <div className={group("absensi")}>
               {staff ? (
-                <AttendanceSection rec={biz.state.data} businessId={session.business.id} onRecord={onBiz} />
+                <>
+                  <AttendanceSection rec={biz.state.data} businessId={session.business.id} onRecord={onBiz} />
+                  <AttendanceModeSection rec={biz.state.data} businessId={session.business.id} onRecord={onBiz} />
+                </>
               ) : (
                 <div id="absensi">
                   <LockedCard title="Aturan absensi">Atur jam kerja, toleransi terlambat, dan hari libur untuk absensi & gaji karyawan dengan paket Pro.</LockedCard>
@@ -1157,6 +1163,49 @@ function AttendanceSection({ rec, businessId, onRecord }: BizProps) {
       <div>
         <p className="mb-1.5 text-[13px] font-semibold text-text-heading">Hari libur mingguan</p>
         <ChipGroup label="Hari libur mingguan" options={WEEKDAY_OPTIONS} selected={draft.off_days} onChange={(v) => set("off_days", [...v].sort((a, b) => a - b))} />
+      </div>
+    </EditSection>
+  );
+}
+
+// ——— Usaha: cara absen karyawan ———
+
+const ATTENDANCE_MODE_OPTIONS: { value: AttendanceMode; label: string }[] = [
+  { value: "in_out", label: "Masuk & pulang" },
+  { value: "in_only", label: "Masuk saja" },
+];
+
+/**
+ * Cara absen usaha (api.md "Absen masuk saja"): kunci tingkat atas `attendance_mode`, disimpan terpisah dari Jam kerja
+ * agar tidak membuat kunci `attendance` (yang menandai Jam kerja sudah disimpan).
+ */
+function AttendanceModeSection({ rec, businessId, onRecord }: BizProps) {
+  const settings = settingsOf(rec);
+  const { draft, setDraft, dirty, reset } = useDraft<AttendanceMode>(readAttendanceMode(settings));
+  const saver = useSaver(onRecord);
+  return (
+    <EditSection
+      id="cara-absen"
+      title="Cara absen karyawan"
+      description="Berlaku untuk semua karyawan, kecuali yang diatur khusus di data karyawan."
+      dirty={dirty}
+      saving={saver.saving}
+      error={saver.error}
+      onReset={() => {
+        reset();
+        saver.clearError();
+      }}
+      onSave={() =>
+        saver.run(
+          () => saveBusiness(rec, businessId, mergeAttendanceMode(settings, draft)),
+          "Cara absen disimpan.",
+          (r) => setDraft(readAttendanceMode(settingsOf(r as Rec)))
+        )
+      }
+    >
+      <div>
+        <Segmented label="Cara absen karyawan" options={ATTENDANCE_MODE_OPTIONS} value={draft} onChange={setDraft} />
+        <p className="mt-1.5 text-[13px] text-text-muted">Masuk saja: karyawan tidak perlu absen pulang; tidak ada tanda &ldquo;Belum/Tidak absen pulang&rdquo;.</p>
       </div>
     </EditSection>
   );

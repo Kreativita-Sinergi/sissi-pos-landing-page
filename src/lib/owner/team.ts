@@ -17,7 +17,7 @@ import { durationLabel } from "../duration";
 import { pullAll, pushChanges } from "./api";
 import { toLeave, type LeaveRequest } from "./leavePlan";
 import { approvedOvertimeByDay, toOvertime, type OvertimeRequest } from "./overtimePlan";
-import { readAttendance, readShiftPatterns, type AttendanceRules, type ShiftPatterns } from "./settings";
+import { readAttendance, readAttendanceMode, readShiftPatterns, type AttendanceMode, type AttendanceRules, type ShiftPatterns } from "./settings";
 import type { AttendanceVia } from "../attendanceVia";
 import type { ChangeResult, SyncRecord, WritableEntity } from "./types";
 import { zonedDay, zonedHHMM, zoneOffsetMs, zonedToday } from "./tz";
@@ -49,8 +49,14 @@ export const PERSONAL_ACCESS: PersonalAccess[] = ["none", "staff_space", "full"]
 /** Pilihan akses per peran: `staff` tidak boleh `full` (server menolak). */
 export const accessOptionsFor = (role: Role): PersonalAccess[] => (role === "staff" ? ["none", "staff_space"] : PERSONAL_ACCESS);
 
-/** Cara absen (api.md "Absen masuk saja", 2026-12-10): `in_out` = masuk & pulang (bawaan); `in_only` = masuk saja. */
-export type AttendanceMode = "in_out" | "in_only";
+export type { AttendanceMode };
+
+/**
+ * Cara absen efektif (api.md "Absen masuk saja"): nilai karyawan bila berisi, selainnya pengaturan usaha, selainnya
+ * `in_out`.
+ */
+export const effectiveAttendanceMode = (e: Pick<Employee, "attendance_mode">, business: AttendanceMode | null | undefined): AttendanceMode =>
+  e.attendance_mode ?? business ?? "in_out";
 
 /** Karyawan tanpa `pin_hash` (diganti `has_pin`). */
 export type Employee = {
@@ -69,8 +75,8 @@ export type Employee = {
   personal_access: PersonalAccess;
   /** `null` = semua outlet. */
   outlet_ids: string[] | null;
-  /** Cara absen; tidak ada di record (server lama) = `in_out`. */
-  attendance_mode: AttendanceMode;
+  /** Cara absen khusus karyawan; `null` = ikut pengaturan usaha (`effectiveAttendanceMode`). */
+  attendance_mode: AttendanceMode | null;
   /** Hanya baca (server). */
   has_password: boolean;
   invite_expires_at: string | null;
@@ -134,6 +140,8 @@ export type TeamData = {
   /** Pengajuan/catatan lembur (tahap 2; kunci Pro `staff`). */
   overtime: OvertimeRequest[];
   rules: AttendanceRules;
+  /** Cara absen usaha (`business_settings.settings.attendance_mode`; bawaan `in_out`). */
+  attendanceMode: AttendanceMode;
   /** Shift tetap mingguan (`shift_patterns`) + jadwal per tanggal (`shift_assignments`). */
   shifts: ShiftSchedule;
   outlets: OutletLite[];
@@ -233,7 +241,7 @@ export function toEmployee(r: SyncRecord): Employee {
     // Baris lama (sebelum migrasi server) = Ruang Karyawan, semua outlet.
     personal_access: role === "owner" ? "full" : role === "staff" && access === "full" ? "staff_space" : access,
     outlet_ids: Array.isArray(r.outlet_ids) ? r.outlet_ids.filter((x): x is string => typeof x === "string") : null,
-    attendance_mode: r.attendance_mode === "in_only" ? "in_only" : "in_out",
+    attendance_mode: r.attendance_mode === "in_only" || r.attendance_mode === "in_out" ? r.attendance_mode : null,
     has_password: r.has_password === true,
     invite_expires_at: typeof r.invite_expires_at === "string" ? r.invite_expires_at : null,
     bound_device_id: typeof r.bound_device_id === "string" ? r.bound_device_id : null,
@@ -279,6 +287,7 @@ export async function loadTeam(staff: boolean, signal?: AbortSignal): Promise<Te
     leaves: leaves.map(toLeave),
     overtime: overtime.filter((r) => !r.deleted_at).map(toOvertime),
     rules: readAttendance(settings[0]?.settings),
+    attendanceMode: readAttendanceMode(settings[0]?.settings),
     shifts: { ...readShiftPatterns(settings[0]?.settings), assignments: toAssignments(assigns), defaults: toDefaultDays(assigns) },
     outlets: outlets.map(toOutlet),
     settingsRecord: settings[0] ?? null,
@@ -308,6 +317,7 @@ export function mergeRecord(data: TeamData, entity: TeamEntity, rec: SyncRecord)
       ...data,
       settingsRecord: rec,
       rules: readAttendance(rec.settings),
+      attendanceMode: readAttendanceMode(rec.settings),
       shifts: { ...readShiftPatterns(rec.settings), assignments: data.shifts.assignments, defaults: data.shifts.defaults },
     };
   }
@@ -1020,8 +1030,8 @@ export type EmployeeDraft = {
   /** Hanya dikirim bila diisi (berubah dari data tersimpan). */
   personal_access?: PersonalAccess;
   outlet_ids?: string[] | null;
-  /** Hanya dikirim bila diisi (berubah dari data tersimpan). */
-  attendance_mode?: AttendanceMode;
+  /** Hanya dikirim bila diisi (berubah dari data tersimpan); `null` = ikut pengaturan usaha. */
+  attendance_mode?: AttendanceMode | null;
 };
 
 /**
@@ -1169,7 +1179,7 @@ export type PayrollRow = {
 export function recapFor(
   e: Employee,
   month: string,
-  data: Pick<TeamData, "attendances" | "rules" | "shifts"> & { overtime?: OvertimeRequest[] },
+  data: Pick<TeamData, "attendances" | "rules" | "shifts"> & { overtime?: OvertimeRequest[]; attendanceMode?: AttendanceMode },
   today = zonedToday()
 ): Recap {
   const m = monthOf(month);
@@ -1184,7 +1194,7 @@ export function recapFor(
     {
       latestClockIn: latestClockInDate(data.attendances, e.id),
       overtimeByDay: approvedOvertimeByDay(data.overtime ?? [], e.id),
-      attendanceMode: e.attendance_mode,
+      attendanceMode: effectiveAttendanceMode(e, data.attendanceMode),
     }
   );
 }

@@ -292,6 +292,17 @@ export function mergeAttendance(settings: unknown, rules: AttendanceRules): Obj 
   };
 }
 
+/**
+ * Cara absen usaha (api.md "Absen masuk saja", 2026-12-10): kunci **tingkat atas** `attendance_mode` — bukan di dalam
+ * `attendance`, karena keberadaan `attendance` berarti Jam kerja sudah disimpan. Tidak ada/nilai lain = `in_out`.
+ */
+export type AttendanceMode = "in_out" | "in_only";
+
+export const readAttendanceMode = (settings: unknown): AttendanceMode => (obj(settings).attendance_mode === "in_only" ? "in_only" : "in_out");
+
+/** Simpan cara absen usaha; kunci lain (termasuk ada/tidaknya `attendance`) tetap utuh. */
+export const mergeAttendanceMode = (settings: unknown, mode: AttendanceMode): Obj => ({ ...obj(settings), attendance_mode: mode });
+
 export function mergeSection(settings: unknown, key: string, value: Obj): Obj {
   const s = obj(settings);
   return { ...s, [key]: { ...obj(s[key]), ...value } };

@@ -12,6 +12,7 @@ import {
   dayPlan,
   durationLabel,
   clockOutState,
+  effectiveAttendanceMode,
   dueOutAt,
   isoWeekday,
   isUnscheduled,
@@ -178,11 +179,11 @@ function TodayBoard({ ctx, onManual }: { ctx: TeamCtx; onManual: (employeeId: st
                     unscheduled={!r && isUnscheduled(today, ctx.data.shifts, e.id)}
                     state={
                       r
-                        ? clockOutState(r, dueOutAt(r, dayPlan(rules, r.date, ctx.data.shifts, e.id), rules), latestClockInDate(ctx.data.attendances, e.id), undefined, e.attendance_mode)
+                        ? clockOutState(r, dueOutAt(r, dayPlan(rules, r.date, ctx.data.shifts, e.id), rules), latestClockInDate(ctx.data.attendances, e.id), undefined, effectiveAttendanceMode(e, ctx.data.attendanceMode))
                         : null
                     }
-                    prevOpen={r ? null : openPreviousAttendance(ctx.data.attendances, e.id, today, e.attendance_mode)}
-                    inOnly={e.attendance_mode === "in_only"}
+                    prevOpen={r ? null : openPreviousAttendance(ctx.data.attendances, e.id, today, effectiveAttendanceMode(e, ctx.data.attendanceMode))}
+                    inOnly={effectiveAttendanceMode(e, ctx.data.attendanceMode) === "in_only"}
                     today={today}
                   />
                     {r?.status === "late" && r.late_minutes > 0 && <Badge tone="warning">Telat {durationLabel(r.late_minutes)}</Badge>}
@@ -435,7 +436,7 @@ function DayList({
                     )}
                     {row && (
                       <ClockOutBadge
-                        state={clockOutState(row, dueOutAt(row, dayPlan(ctx.data.rules, row.date, ctx.data.shifts, e.id), ctx.data.rules), latest, undefined, e.attendance_mode)}
+                        state={clockOutState(row, dueOutAt(row, dayPlan(ctx.data.rules, row.date, ctx.data.shifts, e.id), ctx.data.rules), latest, undefined, effectiveAttendanceMode(e, ctx.data.attendanceMode))}
                       />
                     )}
                   </td>
