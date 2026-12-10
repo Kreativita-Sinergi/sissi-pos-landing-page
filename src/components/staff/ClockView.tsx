@@ -321,7 +321,9 @@ export function ClockView() {
   }
 
   const locked = today.locked || session.locked;
-  const step = nextStep(today);
+  // Absen masuk saja (api.md "Absen masuk saja"): data hari ini lebih baru dari sesi.
+  const inOnly = (today.attendance_mode ?? session.user.attendance_mode) === "in_only";
+  const step = nextStep({ ...today, attendance_mode: inOnly ? "in_only" : "in_out" });
   const a = today.attendance;
   const clockNow = now !== null ? zonedClock(now, tz) : null;
   const first = session.user.name.split(/\s+/)[0];
@@ -402,14 +404,16 @@ export function ClockView() {
                   <dd className="text-[13px] font-semibold text-text-heading">Shift {today.rules.shift.name}</dd>
                 </div>
               ) : null}
-              <div className="border-r border-border-subtle px-3 py-3">
+              <div className={inOnly ? "col-span-2 px-3 py-3" : "border-r border-border-subtle px-3 py-3"}>
                 <dt className="text-[12px] text-text-muted">Jadwal masuk</dt>
                 <dd className="text-[17px] font-semibold text-text-heading tabular-nums">{today.rules.work_start}</dd>
               </div>
-              <div className="px-3 py-3">
-                <dt className="text-[12px] text-text-muted">Jadwal pulang</dt>
-                <dd className="text-[17px] font-semibold text-text-heading tabular-nums">{today.rules.work_end}</dd>
-              </div>
+              {!inOnly && (
+                <div className="px-3 py-3">
+                  <dt className="text-[12px] text-text-muted">Jadwal pulang</dt>
+                  <dd className="text-[17px] font-semibold text-text-heading tabular-nums">{today.rules.work_end}</dd>
+                </div>
+              )}
             </>
           )}
         </dl>
@@ -431,7 +435,7 @@ export function ClockView() {
           </h2>
           {/* Keadaan selalu tampil (Belum absen / Sedang bekerja / Selesai) + lencana telat di sampingnya. */}
           <span className="flex flex-wrap items-center justify-end gap-1">
-            <StatusBadge row={a} step={step.kind} now={now ?? Date.now()} />
+            <StatusBadge row={a} step={step.kind} now={now ?? Date.now()} inOnly={inOnly} />
             {a?.status === "late" && a.late_minutes > 0 && step.kind !== "closed" && <Badge tone="warning">Telat {durationLabel(a.late_minutes)}</Badge>}
           </span>
         </div>
@@ -445,7 +449,11 @@ export function ClockView() {
             geo={a?.clock_in_geo ?? null}
             unscheduled={!!a?.unscheduled}
           />
-          <ClockLine label="Pulang" at={a?.clock_out_at ?? null} tz={tz} source={a?.source} via={a?.clock_out_via ?? null} geo={a?.clock_out_geo ?? null} />
+          {inOnly ? (
+            <li className="px-5 py-3 text-[13px] text-text-muted">Cukup absen masuk — tidak perlu absen pulang.</li>
+          ) : (
+            <ClockLine label="Pulang" at={a?.clock_out_at ?? null} tz={tz} source={a?.source} via={a?.clock_out_via ?? null} geo={a?.clock_out_geo ?? null} />
+          )}
         </ul>
         {a && a.outlet_id !== today.outlet_id && a.outlet_name && (
           <p className="border-t border-border-subtle px-5 py-2.5 text-[12.5px] text-text-muted">Tercatat di {a.outlet_name}.</p>
@@ -682,11 +690,11 @@ function tzLabel(tz: string): string {
   return tz;
 }
 
-function StatusBadge({ row, step, now }: { row: StaffAttendance | null; step: string; now: number }) {
+function StatusBadge({ row, step, now, inOnly }: { row: StaffAttendance | null; step: string; now: number; inOnly: boolean }) {
   if (step === "closed" && row) return <Badge tone="brand">{STATUS_LABEL[row.status] ?? row.status}</Badge>;
-  const state = clockState(row, now);
+  const state = clockState(row, now, inOnly ? "in_only" : undefined);
   if (state === null) return <Badge>Belum absen</Badge>;
-  if (state === "done") return <Badge>Selesai</Badge>;
+  if (state === "done") return inOnly ? <Badge tone="success">Hadir</Badge> : <Badge>Selesai</Badge>;
   if (state === "missed") return <Badge tone="danger">Tidak absen pulang</Badge>;
   if (state === "due") return <Badge tone="warning">Belum absen pulang</Badge>;
   return <Badge tone="success">Sedang bekerja</Badge>;

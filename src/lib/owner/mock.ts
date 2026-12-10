@@ -1165,6 +1165,8 @@ export function createMockApi(onUnauthorized: () => void): OwnerApi {
               if (t.length > 40) return reject("job_title", "Jabatan maksimal 40 karakter");
               rec.job_title = t || null;
             }
+            if ("attendance_mode" in d && d.attendance_mode !== "in_out" && d.attendance_mode !== "in_only")
+              return reject("attendance_mode", "Cara absen tidak valid");
             if (rec.role === "staff") {
               if (d.personal_access === "full") return reject("personal_access", "Karyawan (absen saja) tidak bisa akses sesuai tugas");
               if (cur?.role !== "staff" && rec.personal_access === "full") rec.personal_access = "staff_space";
@@ -1321,7 +1323,7 @@ function seedStore(): Map<string, Map<string, SyncRecord>> {
     ),
     rec(uuid("k1"), { name: "Dapur Dago", role: "kitchen", email: null, phone: null, payroll: null, pin_hash: null, is_active: true, ...base, personal_access: "none" }),
     rec(uuid("staff:wulan"), { name: "Wulan", role: "staff", job_title: "CS", email: null, phone: "+6281355556666", payroll: null, pin_hash: null, is_active: true, ...base, invite_expires_at: new Date(Date.now() + 6 * DAY).toISOString() }),
-    rec(uuid("staff:joko"), { name: "Joko", role: "staff", job_title: "Kebersihan", email: null, phone: null, payroll: null, pin_hash: null, is_active: true, ...base, personal_access: "none" }),
+    rec(uuid("staff:joko"), { name: "Joko", role: "staff", job_title: "Kebersihan", email: null, phone: null, payroll: null, pin_hash: null, is_active: true, ...base, personal_access: "none", attendance_mode: "in_only" }),
   ]);
   seedLeaves(put);
   seedSchedule(put);

@@ -428,3 +428,38 @@ test("rekap & gaji per jam: menit biasa dibatasi jam selesai; Tidak/Belum absen 
   assert.equal(none.missed_clock_out, 1);
   assert.equal(none.regular_minutes, 540); // hanya Rabu
 });
+
+// ——— Absen masuk saja (`attendance_mode: "in_only"`, 2026-12-10) ———
+
+test("absen masuk saja: clockOutState & openPreviousAttendance tanpa Belum/Tidak absen pulang", () => {
+  const due = Date.parse(at(TUE, "17:00"));
+  const r = openRow(TUE, "08:00");
+  assert.equal(clockOutState(r, due, TUE, Date.parse(at(TUE, "16:59")), "in_only"), "done");
+  assert.equal(clockOutState(r, due, TUE, Date.parse(at(TUE, "17:00")), "in_only"), "done");
+  assert.equal(clockOutState(r, due, WED, Date.parse(at(WED, "09:00")), "in_only"), "done");
+  assert.equal(clockOutState({ ...r, status: "sick", clock_in_at: null }, due, WED, undefined, "in_only"), null);
+  assert.equal(clockOutState(r, due, WED, Date.parse(at(WED, "09:00")), "in_out"), "missed");
+  assert.equal(openPreviousAttendance([openRow(MON, "08:00")], "e1", WED, "in_only"), null);
+  assert.equal(openPreviousAttendance([openRow(MON, "08:00")], "e1", WED, "in_out")?.date, MON);
+});
+
+test("absen masuk saja: rekap tanpa Tidak absen pulang; per jam dibayar masuk … jam selesai setelah lewat", () => {
+  const set = readAttendance({ attendance: { work_start: "08:00", work_end: "17:00", off_days: [7] } });
+  const unset = readAttendance({});
+  const opts = { now: Date.parse(at("2026-11-05", "12:00")), attendanceMode: "in_only" };
+  // Selasa & Rabu hanya masuk: tidak ada Tidak absen pulang; masing-masing 08:00 … 17:00 = 540.
+  const r = computeRecap([TUE, WED], [openRow(TUE, "08:00"), openRow(WED, "08:30")], set, "2026-11-30", null, undefined, undefined, opts);
+  assert.equal(r.missed_clock_out, 0);
+  assert.equal(r.regular_minutes, 540 + 510);
+  assert.equal(r.worked_minutes, 0);
+  assert.equal(r.overtime_minutes, 0);
+  // Absen pulang yang tetap tercatat dipakai seperti biasa.
+  assert.equal(computeRecap([TUE], [row(TUE, "08:00", "15:00")], set, "2026-11-30", null, undefined, undefined, opts).regular_minutes, 420);
+  // Hari ini sebelum jam selesai: belum dibayar (seperti Bekerja).
+  const today = computeRecap([TUE], [openRow(TUE, "08:00")], set, "2026-11-30", null, undefined, undefined, { ...opts, now: Date.parse(at(TUE, "12:00")) });
+  assert.equal(today.regular_minutes, 0);
+  // Tanpa jam selesai → 0 menit.
+  const none = computeRecap([TUE, WED], [openRow(TUE, "08:00"), row(WED, "08:00", "17:00")], unset, "2026-11-30", null, undefined, undefined, opts);
+  assert.equal(none.missed_clock_out, 0);
+  assert.equal(none.regular_minutes, 540); // hanya Rabu
+});

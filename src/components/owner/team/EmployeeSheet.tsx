@@ -21,6 +21,7 @@ import {
   saveEmployee,
   savePin,
   WAITER_APP_NOTE,
+  type AttendanceMode,
   type Employee,
   type PersonalAccess,
   type Role,
@@ -36,6 +37,10 @@ import type { TeamCtx } from "./shared";
 
 const OTHER_JOB = "__other";
 type JobChoice = (typeof JOB_TITLE_PRESETS)[number] | typeof OTHER_JOB | null;
+const ATTENDANCE_MODES: { value: AttendanceMode; label: string }[] = [
+  { value: "in_out", label: "Masuk & pulang" },
+  { value: "in_only", label: "Masuk saja" },
+];
 const isPreset = (v: string): v is (typeof JOB_TITLE_PRESETS)[number] => (JOB_TITLE_PRESETS as readonly string[]).includes(v);
 
 export type EmployeeTarget = { id: string | null; key: number } | null;
@@ -156,6 +161,7 @@ function EmployeeForm({
     active: current?.is_active ?? true,
     access: (current?.personal_access ?? "staff_space") as PersonalAccess,
     outletIds: current?.outlet_ids ?? (null as string[] | null),
+    attendanceMode: (current?.attendance_mode ?? "in_out") as AttendanceMode,
     // Jabatan: pilihan umum, atau "Lainnya" + teks bebas.
     jobChoice: (current?.job_title ? (isPreset(current.job_title) ? current.job_title : OTHER_JOB) : null) as JobChoice,
     jobOther: current?.job_title && !isPreset(current.job_title) ? current.job_title : "",
@@ -236,6 +242,8 @@ function EmployeeForm({
           // Akses & outlet hanya dikirim bila berubah (pemilik selalu "full" di server).
           ...(f.role !== "owner" && f.access !== initial.access ? { personal_access: f.access } : {}),
           ...(f.role !== "owner" && JSON.stringify(f.outletIds) !== JSON.stringify(initial.outletIds) ? { outlet_ids: f.outletIds } : {}),
+          // Cara absen hanya dikirim bila berubah (seperti jabatan).
+          ...(f.attendanceMode !== initial.attendanceMode ? { attendance_mode: f.attendanceMode } : {}),
         },
         current,
         pinToSend ?? undefined
@@ -412,6 +420,19 @@ function EmployeeForm({
         />
         {errors.is_active && <p className="mt-1 text-[13px] text-danger">{errors.is_active}</p>}
       </div>
+      {f.role !== "owner" && (
+        <div>
+          <p className="mb-1.5 text-[13px] font-semibold text-text-heading">Cara absen</p>
+          <Segmented
+            label="Cara absen"
+            options={ATTENDANCE_MODES}
+            value={f.attendanceMode}
+            onChange={(m) => update({ attendanceMode: m })}
+          />
+          <p className="mt-1.5 text-[13px] text-text-muted">Masuk saja: karyawan tidak perlu absen pulang; tidak ada tanda &ldquo;Tidak absen pulang&rdquo;.</p>
+          {errors.attendance_mode && <p className="mt-1 text-[13px] text-danger">{errors.attendance_mode}</p>}
+        </div>
+      )}
 
       {!isSelf && (
         <AccountSection

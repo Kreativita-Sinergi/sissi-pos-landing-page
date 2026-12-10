@@ -124,6 +124,19 @@ test("tombol berikutnya", () => {
   assert.deepEqual(nextStep({ date, attendance: { ...base, date, status: "sick", clock_in_at: null, clock_out_at: null } }), { kind: "closed", status: "sick" });
 });
 
+test("tombol berikutnya — absen masuk saja (in_only): setelah masuk selesai, tidak pernah pulang/carried", () => {
+  const date = "2026-11-02";
+  const base = { id: "a", outlet_id: "o", outlet_name: "O", status: "ontime", late_minutes: 0, source: "self", clock_in_via: null, clock_out_via: null, clock_in_geo: null, clock_out_geo: null, note: "" };
+  const mode = "in_only";
+  assert.deepEqual(nextStep({ date, attendance_mode: mode, attendance: null }), { kind: "in" });
+  assert.deepEqual(nextStep({ date, attendance_mode: mode, attendance: { ...base, date, clock_in_at: IN, clock_out_at: null } }), { kind: "done" });
+  assert.deepEqual(nextStep({ date, attendance_mode: mode, attendance: { ...base, date, clock_in_at: IN, clock_out_at: OUT } }), { kind: "done" });
+  assert.deepEqual(nextStep({ date, attendance_mode: mode, attendance: { ...base, date: "2026-11-01", clock_in_at: IN, clock_out_at: null } }), { kind: "in" });
+  assert.deepEqual(nextStep({ date, attendance_mode: mode, attendance: { ...base, date, status: "sick", clock_in_at: null, clock_out_at: null } }), { kind: "closed", status: "sick" });
+  // in_out eksplisit = perilaku lama.
+  assert.deepEqual(nextStep({ date, attendance_mode: "in_out", attendance: { ...base, date, clock_in_at: IN, clock_out_at: null } }), { kind: "out", carried: false });
+});
+
 test("next hanya di bawah /karyawan (cegah open redirect)", () => {
   assert.equal(safeStaffNext("/karyawan/riwayat"), "/karyawan/riwayat");
   assert.equal(safeStaffNext("//evil.com"), "/karyawan");
@@ -191,4 +204,14 @@ test("clockState web karyawan: Bekerja / Belum absen pulang (lewat due_out_at) /
   // Server lama: tanpa field → Bekerja.
   assert.equal(clockState({ clock_in_at: IN, clock_out_at: null }, Date.parse(due) + 864e5), "working");
   assert.equal(formatDateShort("2026-11-09"), "9 Nov");
+});
+
+test("clockState absen masuk saja (in_only): sudah masuk = Selesai, tidak pernah Belum/Tidak absen pulang", () => {
+  const due = "2026-11-02T10:00:00Z";
+  const open = { clock_in_at: IN, clock_out_at: null, due_out_at: due, missed_clock_out: false };
+  assert.equal(clockState(null, Date.parse(due), "in_only"), null);
+  assert.equal(clockState(open, Date.parse(due) - 1, "in_only"), "done");
+  assert.equal(clockState(open, Date.parse(due), "in_only"), "done");
+  assert.equal(clockState({ ...open, missed_clock_out: true }, 0, "in_only"), "done");
+  assert.equal(clockState(open, Date.parse(due), "in_out"), "due");
 });
